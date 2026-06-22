@@ -1,0 +1,13 @@
+---
+description: "Testing conventions for Shop OS"
+globs: apps/api/**/*.spec.ts,apps/api/**/*.e2e-spec.ts,apps/web/**/*.test.ts,apps/web/**/*.test.tsx,apps/mobile/**/*_test.dart,apps/mobile/**/test/**/*
+alwaysApply: false
+---
+
+# Testing
+
+- **Tenant isolation tests are mandatory** for every new tenant-scoped endpoint: prove tenant A cannot read/write tenant B's data by ID manipulation (setup plan Phase 3 checkpoint).
+- **RBAC tests:** Assert STAFF receives 403 on owner-only routes; assert SUPER_ADMIN audit logging on tenant data reads.
+- **Offline sync tests (Flutter):** Unit-test sync queue ordering, retry backoff, and idempotent bill upload (same local bill ID must not create duplicates on retry).
+- **POS performance:** Benchmark target — 3-item sale under 20 seconds on a low-end Android profile (PRD §6). Add integration test hooks when POS module exists.
+- **Don't test the framework.** Skip trivial "component renders" tests. Focus on tenant scoping, permissions, sync correctness, and business invariants (stock decrement, GST calculation).

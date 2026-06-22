@@ -1,0 +1,16 @@
+---
+description: "NestJS backend conventions for Shop OS API"
+globs: apps/api/**/*.ts
+alwaysApply: false
+---
+
+# Backend (NestJS)
+
+- **Tenant scoping:** Every query on tenant-scoped tables must filter by `tenantId` from the authenticated JWT — never from body/params. Prefer a repository wrapper that injects `tenantId` automatically.
+- **JWT claims:** `userId`, `tenantId`, `role`, `shopId` (staff). Read via request context; never trust client-supplied tenant/shop IDs.
+- **Role guards:** Gate endpoints with `@Roles()` matching PRD §3. Flag unmapped actions rather than guessing permissions.
+- **Audit logs:** Mutations on Product, StockAdjustmentLog, and price fields must write audit entries (PRD §6). Super-admin tenant data access must log admin ID, timestamp, and reason (PRD §4.1).
+- **Subscriptions:** Model at Tenant level, not Shop. Implement grace-period read-only access on lapse — never delete tenant data on non-payment (PRD §6).
+- **Modules:** One Nest module per core entity (Auth, Tenants, Products, Suppliers, Purchases, Sales, Subscriptions). Keep 1:1 unless there is a clear reason to deviate.
+- **Migrations:** Every schema change via `prisma migrate dev`. Never hand-edit the database outside a migration.
+- **GST/tax:** Slab values in a lookup table, never hardcoded constants (PRD §11).

@@ -1,0 +1,14 @@
+---
+description: "Database schema and migration conventions"
+globs: apps/api/prisma/**/*
+alwaysApply: false
+---
+
+# Database (Prisma)
+
+- **Tenant scoping:** Every tenant-scoped model gets `tenantId String` with `@@index([tenantId])` — Shop, Staff, Product, StockAdjustmentLog, Supplier, Purchase, PurchaseLineItem, Sale, BillLineItem, Subscription.
+- **Platform-level models** (no tenantId): SuperAdmin, AuditLog, SubscriptionPlan.
+- **Subscription** belongs to `Tenant`, not `Shop` (PRD §7, §9).
+- **MVP scope only:** Model PRD §10 entities first. Do not add customer credit/khata, multi-language columns, or other v2-deferred items unless explicitly requested.
+- **Migrations:** `prisma migrate dev --name <description>` for every change. Never skip migrations or edit the DB directly.
+- **GST slabs:** Configurable lookup table, not code constants.

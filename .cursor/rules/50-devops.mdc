@@ -1,0 +1,14 @@
+---
+description: "Monorepo, Docker, and deployment conventions"
+globs: docker-compose.yml,pnpm-workspace.yaml,package.json,apps/**/Dockerfile,apps/**/.env*
+alwaysApply: false
+---
+
+# DevOps
+
+- **Monorepo layout:** `apps/web` (Next.js), `apps/api` (NestJS), `apps/mobile` (Flutter Android), `packages/shared-types` (TS types for web + api).
+- **Package manager:** pnpm workspaces. Run app scripts via `pnpm --filter <name> <script>`.
+- **Local Postgres:** Docker Compose (`postgres:16`), not native install. Reset-friendly for early schema churn.
+- **Secrets:** Never commit `.env`, API keys, or SMS provider credentials. Use `.env.example` with placeholder keys.
+- **Hosting:** Prefer India-region cloud (e.g. ap-south-1) for API latency (PRD §8).
+- **Mobile builds:** Flutter release builds target Android APK/AAB only. Run `pnpm setup:mobile` after cloning; CI should run `pnpm mobile:analyze` and `pnpm mobile:test`.

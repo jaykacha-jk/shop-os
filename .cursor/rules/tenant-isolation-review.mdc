@@ -1,0 +1,15 @@
+---
+description: "Manual checklist for reviewing tenant isolation and permission correctness"
+alwaysApply: false
+---
+
+# Tenant isolation & permission review
+
+Invoke with @tenant-isolation-review when adding API endpoints, Prisma queries, or role-gated features.
+
+1. Does every tenant-scoped query filter by `tenantId` from the JWT (not body/params)?
+2. Does the endpoint have a role guard matching PRD §3? Unmapped actions flagged, not assumed?
+3. Can a STAFF JWT access owner-only fields (cost price, supplier info, subscription, other staff records) via this endpoint or nested relations?
+4. Do Product/stock/price/financial mutations write audit log entries (PRD §6)?
+5. Does SUPER_ADMIN tenant data access log admin ID, timestamp, and reason (PRD §4.1)?
+6. Manual test: can tenant A retrieve or modify tenant B's data by guessing IDs? Must be tested, not assumed.

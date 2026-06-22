@@ -1,0 +1,21 @@
+# Flutter-generated files
+.dart_tool/
+.packages
+.pub/
+build/
+*.g.dart
+
+# Android
+android/local.properties
+android/.gradle/
+android/app/debug/
+android/app/profile/
+android/app/release/
+android/key.properties
+
+# IDE
+.idea/
+*.iml
+
+# Misc
+*.log

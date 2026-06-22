@@ -1,0 +1,27 @@
+---
+description: "Shop OS project context — always-on base rules"
+alwaysApply: true
+---
+
+# Shop OS — Project Context
+
+Multi-tenant SaaS for small Indian retail shops (general stores, pan shops, etc.).
+Full spec: @docs/PRD-shop-management-system.md
+Build order: @docs/setup-plan-shop-os.md
+
+## Non-negotiable architecture facts (do not re-derive or contradict these)
+
+- **Stack:** Next.js (`apps/web`), NestJS (`apps/api`), Flutter Android (`apps/mobile`), PostgreSQL via Prisma. Monorepo, pnpm workspaces. **Android only** — no iOS, no Flutter Web.
+- **Multi-tenancy:** shared database, every tenant-scoped table has an indexed `tenantId` column. No schema-per-tenant.
+- **Roles:** `SUPER_ADMIN`, `OWNER`, `STAFF` — see PRD §3 for the full permission matrix before implementing any access-control logic.
+- **Platform split:** Super Admin module is web-only (`apps/web`). Owner and Staff modules share the Flutter app with role-based navigation and API scoping.
+- **Build order matters:** decisions → data model → auth/tenant isolation → one proven vertical slice (Products) → repeat pattern → POS/Billing last. Do not jump ahead to POS/Billing before tenant isolation is proven.
+- **Offline-first billing is P0** (PRD §6). POS must work fully offline with local product cache, local bill creation, and background sync — never assume constant connectivity.
+
+## Out of scope for v1 (do not add rules or features for these unless explicitly requested)
+
+Customer credit/khata ledger, multi-language UI implementation, barcode/camera scanning, thermal printers, WhatsApp receipt sharing, iOS, Flutter Web — all deferred per PRD §10 unless the user explicitly starts that phase.
+
+## When unsure
+
+If a request conflicts with the PRD or setup plan, say so explicitly. Don't guess business rules (tax slabs, subscription limits, permission defaults) — check PRD §3, §6, §9, or ask.

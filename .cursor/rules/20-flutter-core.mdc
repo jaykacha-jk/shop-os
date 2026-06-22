@@ -1,0 +1,87 @@
+---
+description: "Flutter Android architecture, state, API, auth, RBAC, and UI standards"
+globs: apps/mobile/**/*.dart
+alwaysApply: false
+---
+
+# Flutter Android — Core
+
+## App structure (`apps/mobile`)
+
+Feature-first layout. One feature = one folder with data/domain/presentation layers.
+
+```
+lib/
+  core/           # network, auth, storage, routing, errors, theme
+  features/
+    auth/
+    pos/
+    products/
+    ...
+  app.dart
+  main.dart
+```
+
+Within each feature: `data/` (api + local + repositories), `domain/` (entities, use cases if needed), `presentation/` (screens, widgets, bloc/cubit).
+
+## State management
+
+- **Bloc/Cubit** (`flutter_bloc`) for features with async flows (auth, POS, sync). Simple static screens may use `StatefulWidget` only.
+- One Cubit/Bloc per screen or cohesive flow. Do not put business logic in widgets.
+- Global auth/session state in `core/auth/` — features read role/tenant from it, never duplicate token parsing.
+
+## API layer
+
+- **Dio** with interceptors: attach JWT, inject `tenantId`/`shopId` headers from session, handle 401 refresh, map errors to typed `AppException`.
+- API client classes in `features/<name>/data/api/` — one class per resource, methods mirror NestJS endpoints.
+- DTOs: parse JSON in data layer; map to domain entities before presentation. Do not pass raw `Map<String,dynamic>` to UI.
+- Base URL from env/flavor config. Timeouts and retry only for idempotent GETs — POST bill sync goes through the offline queue (see @21-flutter-offline-sync).
+
+## Repository pattern
+
+- UI and Bloc depend on **repository interfaces** in `domain/`, implementations in `data/`.
+- Repository decides local vs remote: read local SQLite first for POS product lookup; write bills locally then enqueue sync.
+- Never call Dio or Drift directly from presentation layer.
+
+## Authentication
+
+- Phone + OTP login (PRD §4.3). No password auth for Staff/Owner.
+- Store access/refresh tokens in **`flutter_secure_storage`** only.
+- JWT drives role (`OWNER` / `STAFF`) and `shopId` for staff. Clear all local data on logout.
+
+## RBAC & navigation
+
+- **`go_router`** with redirect guards: STAFF routes limited to POS + shift summary (PRD §4.3). OWNER gets dashboard, products, suppliers, purchases, reports, subscription, staff management.
+- Hide owner nav items for STAFF, but **also block API calls** — UI hiding alone is insufficient.
+- Respect owner-configurable staff permission flags (view stock, view supplier) from API — do not hardcode.
+
+## Error handling
+
+- Map network/server errors to user-facing Hindi-ready English messages (short, actionable). Log technical details with `logger`, not SnackBars.
+- Distinguish offline (no network), server error (5xx), auth expired, validation (4xx). Offline POS must never show a blocking error for bill creation.
+
+## Networking
+
+- Use **`connectivity_plus`** to observe connectivity; trigger sync on reconnect.
+- Paginate all lists. Cache product catalog locally for offline POS — full catalog sync on login + periodic delta sync when online.
+
+## UI standards
+
+- Material 3, light theme default. Optimize for **budget Android (2–4 GB RAM)** — no heavy animations, lazy lists (`ListView.builder`), const widgets where possible.
+- **POS screen is P0 UX:** minimal taps, large touch targets, fast product search. Target 3-item sale under 20 seconds (PRD §6).
+- **i18n readiness:** Wrap all user strings in `AppLocalizations` or a string constants file — do not hardcode in widgets. Full Hindi/regional translation is v2; structure must be ready now.
+- **Push readiness:** Register FCM token on login, send to API for low-stock alerts (PRD §4.2.3). Handle token refresh; do not block login on FCM failure.
+
+## Forms & validation
+
+- Use `Form` + field validators. Mirror API validation rules. Show inline errors, not alert dialogs.
+- Numeric fields (price, qty, GST) use appropriate keyboards and parse safely.
+
+## Android build
+
+- **`minSdkVersion` 23+**, target latest stable SDK. Release builds use `--split-per-abi` for smaller APKs on low-storage devices.
+- ProGuard/R8 enabled for release. Keep Dio/Drift/model classes in keep rules.
+
+## Dependencies (preferred)
+
+`flutter_bloc`, `dio`, `drift` + `sqlite3_flutter_libs`, `flutter_secure_storage`, `go_router`, `connectivity_plus`, `logger`, `equatable`, `freezed`/`json_serializable` for models.

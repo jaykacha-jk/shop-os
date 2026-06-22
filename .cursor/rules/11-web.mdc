@@ -1,0 +1,13 @@
+---
+description: "Next.js web admin conventions for Shop OS"
+globs: apps/web/**/*.tsx,apps/web/**/*.ts
+alwaysApply: false
+---
+
+# Web (Next.js)
+
+- **Audience:** Super Admin dashboards and Owner back-office on desktop/tablet. Assume budget devices and patchy connectivity (PRD §6) — paginate lists, avoid heavy bundles and animation-heavy UI.
+- **RBAC:** STAFF views must never fetch or render owner-only data (cost prices, supplier info, subscription, other staff sales). Role-appropriate data from the API only — never hide sensitive fields in CSS/DOM alone.
+- **Shared types:** Use `packages/shared-types` for API boundary shapes. Add missing types there, not inline in components.
+- **Forms & tables:** Server-side pagination for all lists. Validate with the same constraints as API DTOs. Keep forms layout-flexible for future i18n (avoid fixed-width label containers).
+- **POS on web:** If asked to build web POS/billing, flag that offline-sync architecture must be decided first (setup plan Phase 5). Web POS is not MVP-critical; Flutter Android POS is P0.

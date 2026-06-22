@@ -1,0 +1,14 @@
+---
+description: "Security, auth, and tenant isolation standards"
+globs: apps/api/**/*.ts,apps/web/**/*.ts,apps/web/**/*.tsx,apps/mobile/**/*.dart
+alwaysApply: false
+---
+
+# Security
+
+- **Tenant isolation is server-enforced.** UI hiding is not security. Every API query filters by JWT `tenantId`; cross-tenant ID guessing must return 404/403, not another tenant's data.
+- **Auth:** Phone OTP for Owner/Staff (PRD §4.3). JWT access + refresh tokens. Never store tokens in SharedPreferences/plain text on mobile — use `flutter_secure_storage`.
+- **RBAC:** Match PRD §3 matrix exactly. Staff permission toggles (view stock, view supplier) are owner-configurable per shop — model as flags, not hardcoded role checks.
+- **Super Admin:** Impersonation/support access to tenant data requires mandatory audit log (admin ID, timestamp, reason).
+- **Subscription lapse:** Read-only grace access to historical data — never hard-lock or delete records (PRD §6).
+- **Manual review:** Invoke @tenant-isolation-review before merging new endpoints or tenant-scoped queries.

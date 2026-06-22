@@ -1,0 +1,50 @@
+---
+description: "Offline-first POS — local SQLite, sync queue, retry, and conflict handling"
+globs: apps/mobile/**/pos/**,apps/mobile/**/sync/**,apps/mobile/**/offline/**,apps/mobile/**/*.drift
+alwaysApply: false
+---
+
+# Flutter Android — Offline-First POS
+
+P0 requirement (PRD §6). POS billing must work with zero connectivity after initial product cache.
+
+## Local storage (Drift/SQLite)
+
+- **Product cache table:** id, tenantId, shopId, name, sku, sellingPrice, gstSlab, stockQty, updatedAt. Synced from API on login and delta-sync when online.
+- **Bills table (pending + synced):** local UUID (`clientBillId`), line items JSON, totals, payment method, staffId, shopId, tenantId, createdAt, syncStatus (`pending` | `syncing` | `synced` | `failed`), serverBillId nullable, retryCount, lastError.
+- **Sync queue table:** operation type, payload ref, priority, createdAt, nextRetryAt. Bills are highest priority.
+
+## Offline bill creation
+
+1. User completes sale → write bill to local SQLite immediately with `syncStatus: pending`.
+2. Decrement local stock cache optimistically; reconcile on server sync response.
+3. Show success UI instantly — never wait for network.
+4. Enqueue sync job. If online, process queue immediately in background.
+
+## Sync queue & retry
+
+- **Background processor** (`Workmanager` or periodic timer while app foregrounded): drain queue oldest-first, bills before other ops.
+- **Retry:** exponential backoff (e.g. 5s → 30s → 2m → 10m), max 10 attempts then mark `failed` with owner-visible indicator.
+- **Idempotency:** Send `clientBillId` to API; server must dedupe — retries must not create duplicate bills.
+- On connectivity restored (`connectivity_plus`), trigger immediate queue drain.
+
+## Conflict handling
+
+- **Product price/stock drift:** Server wins on sync for catalog; re-fetch product cache after successful bill batch sync. If local stock insufficient at sync time, flag bill for manual review — do not silently drop.
+- **Concurrent edits:** Last-write-wins for product metadata; bills are append-only (no edit conflicts in v1).
+- Surface sync failures in an Owner-visible "unsynced bills" screen; STAFF sees a non-blocking badge count.
+
+## API contract for sync
+
+- `POST /sales/sync` accepts batch of bills with `clientBillId`. Returns per-item status (accepted, duplicate, rejected + reason).
+- Product delta: `GET /products/sync?since=<timestamp>` for incremental cache refresh.
+
+## Do not build yet (v2 / out of scope)
+
+Barcode scan lookup, thermal print, WhatsApp share — PRD §10 defer list. Offline search is text/SKU only for v1.
+
+## Testing requirements
+
+- Unit test: bill saved locally when Dio throws `ConnectionError`.
+- Unit test: retry does not duplicate bill given same `clientBillId`.
+- Integration test: airplane mode → create bill → restore network → bill appears on server.

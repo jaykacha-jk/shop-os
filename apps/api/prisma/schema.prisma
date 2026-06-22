@@ -1,0 +1,334 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  OWNER
+  STAFF
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  GRACE
+  EXPIRED
+  SUSPENDED
+}
+
+enum SubscriptionPaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum PurchasePaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+}
+
+enum StockAdjustmentReason {
+  MANUAL_CORRECTION
+  DAMAGE
+  EXPIRY
+  SALE
+  PURCHASE_RECEIVED
+  OTHER
+}
+
+// Platform-level — not tenant-scoped
+model SuperAdmin {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  auditLogs AuditLog[]
+}
+
+model AuditLog {
+  id           String     @id @default(cuid())
+  superAdminId String
+  superAdmin   SuperAdmin @relation(fields: [superAdminId], references: [id])
+  tenantId     String
+  action       String
+  reason       String
+  metadata     Json?
+  createdAt    DateTime   @default(now())
+
+  @@index([tenantId])
+  @@index([superAdminId])
+}
+
+model SubscriptionPlan {
+  id              String   @id @default(cuid())
+  name            String
+  priceInPaise    Int
+  billingCycle    String
+  maxShops        Int
+  maxStaffPerShop Int
+  maxProducts     Int?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  subscriptions Subscription[]
+}
+
+// GST slabs — configurable data, not hardcoded (PRD §11)
+model GstSlab {
+  id         String   @id @default(cuid())
+  rate       Int      @unique
+  label      String
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  products Product[]
+}
+
+// Tenant = Owner account (PRD §7)
+model Tenant {
+  id        String   @id @default(cuid())
+  phone     String?  @unique
+  email     String?  @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shops        Shop[]
+  subscription Subscription?
+}
+
+model Shop {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  shopType  String
+  address   String?
+  gstin     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  staff               Staff[]
+  products            Product[]
+  suppliers           Supplier[]
+  purchases           Purchase[]
+  bills               Bill[]
+  stockAdjustmentLogs StockAdjustmentLog[]
+
+  @@index([tenantId])
+}
+
+model Staff {
+  id                String   @id @default(cuid())
+  tenantId          String
+  shopId            String
+  shop              Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  phone             String
+  name              String?
+  canViewStock      Boolean  @default(false)
+  canViewSupplier   Boolean  @default(false)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  bills Bill[]
+
+  @@unique([shopId, phone])
+  @@index([tenantId])
+}
+
+model Product {
+  id               String   @id @default(cuid())
+  tenantId         String
+  shopId           String
+  shop             Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name             String
+  category         String?
+  sku              String?
+  unit             String   @default("piece")
+  costPriceInPaise Int
+  sellingPriceInPaise Int
+  gstSlabId        String
+  gstSlab          GstSlab  @relation(fields: [gstSlabId], references: [id])
+  stockQty         Decimal  @db.Decimal(12, 3)
+  lowStockThreshold Decimal @db.Decimal(12, 3) @default(0)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  stockAdjustmentLogs StockAdjustmentLog[]
+  billLineItems       BillLineItem[]
+  purchaseLineItems   PurchaseLineItem[]
+
+  @@index([tenantId])
+  @@index([shopId])
+}
+
+model StockAdjustmentLog {
+  id           String                @id @default(cuid())
+  tenantId     String
+  shopId       String
+  shop         Shop                  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  productId    String
+  product      Product               @relation(fields: [productId], references: [id], onDelete: Cascade)
+  deltaQty     Decimal               @db.Decimal(12, 3)
+  reason       StockAdjustmentReason
+  reasonNote   String?
+  adjustedById String
+  createdAt    DateTime              @default(now())
+
+  @@index([tenantId])
+  @@index([productId])
+}
+
+model Supplier {
+  id        String   @id @default(cuid())
+  tenantId  String
+  shopId    String
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name      String
+  phone     String?
+  gstin     String?
+  address   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  purchases Purchase[]
+  payments  SupplierPayment[]
+
+  @@index([tenantId])
+  @@index([shopId])
+}
+
+model SupplierPayment {
+  id            String    @id @default(cuid())
+  tenantId      String
+  supplierId    String
+  supplier      Supplier  @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  purchaseId    String?
+  purchase      Purchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  amountInPaise Int
+  note          String?
+  paidAt        DateTime  @default(now())
+  createdAt     DateTime  @default(now())
+
+  @@index([tenantId])
+  @@index([supplierId])
+  @@index([purchaseId])
+}
+
+model Purchase {
+  id            String                @id @default(cuid())
+  tenantId      String
+  shopId        String
+  shop          Shop                  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  supplierId    String
+  supplier      Supplier              @relation(fields: [supplierId], references: [id])
+  paymentStatus PurchasePaymentStatus @default(UNPAID)
+  totalInPaise  Int                   @default(0)
+  isReceived    Boolean               @default(false)
+  purchasedAt   DateTime              @default(now())
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  lineItems PurchaseLineItem[]
+  payments  SupplierPayment[]
+
+  @@index([tenantId])
+  @@index([shopId])
+}
+
+model PurchaseLineItem {
+  id               String   @id @default(cuid())
+  tenantId         String
+  purchaseId       String
+  purchase         Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId        String
+  product          Product  @relation(fields: [productId], references: [id])
+  quantity         Decimal  @db.Decimal(12, 3)
+  costPriceInPaise Int
+  createdAt        DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([purchaseId])
+}
+
+model Bill {
+  id              String   @id @default(cuid())
+  tenantId        String
+  shopId          String
+  shop            Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  staffId         String?
+  staff           Staff?   @relation(fields: [staffId], references: [id])
+  clientBillId    String?  @unique
+  subtotalInPaise Int
+  discountInPaise Int      @default(0)
+  taxInPaise      Int      @default(0)
+  totalInPaise    Int
+  paymentMethod   String
+  createdAt       DateTime @default(now())
+
+  lineItems BillLineItem[]
+
+  @@index([tenantId])
+  @@index([shopId])
+  @@index([createdAt])
+}
+
+model BillLineItem {
+  id                  String   @id @default(cuid())
+  tenantId            String
+  billId              String
+  bill                Bill     @relation(fields: [billId], references: [id], onDelete: Cascade)
+  productId           String
+  product             Product  @relation(fields: [productId], references: [id])
+  quantity            Decimal  @db.Decimal(12, 3)
+  unitPriceInPaise    Int
+  discountInPaise     Int      @default(0)
+  gstRate             Int
+  lineTotalInPaise    Int
+  createdAt           DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([billId])
+}
+
+// Subscription at Tenant level (PRD §7, §9)
+model Subscription {
+  id        String             @id @default(cuid())
+  tenantId  String             @unique
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planId    String
+  plan      SubscriptionPlan   @relation(fields: [planId], references: [id])
+  status    SubscriptionStatus @default(TRIAL)
+  trialEndsAt DateTime?
+  currentPeriodEnd DateTime?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  @@index([tenantId])
+}
+
+model SubscriptionPayment {
+  id                String                    @id @default(cuid())
+  tenantId          String
+  planId            String
+  razorpayOrderId   String                    @unique
+  razorpayPaymentId String?                   @unique
+  amountInPaise     Int
+  status            SubscriptionPaymentStatus @default(PENDING)
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+
+  @@index([tenantId])
+}
